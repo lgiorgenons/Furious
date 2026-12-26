@@ -1,0 +1,14 @@
+build/
+*.exe
+*.dll
+*.efi
+*.obj
+*.pdb
+*.ilk
+*.lib
+*.exp
+*.user
+.vs/
+Debug/
+Release/
+x64/
