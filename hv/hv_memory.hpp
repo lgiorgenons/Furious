@@ -150,43 +150,63 @@ public:
 		out.assign(entries.size(), drv::BatchResult{});
 		if (!cr3 || !self_cr3_) return false;
 
-		// Adjacent entries (the usual case: struct fields requested one by one)
-		// are merged into a single hypercall, so a batch costs the number of
-		// contiguous blocks, not the number of entries.
-		std::size_t i = 0;
-		while (i < entries.size())
-		{
-			const shm::BatchEntry& first = entries[i];
-			if (!first.address || !first.size || first.size > 0x1000) { ++i; continue; }
+		// page-coalesced batching: group reads that land on the same 4KB page
+		// into one hypercall. a typical ESP frame reads ~80 fields across
+		// ~10 entities that share a handful of pages — this turns ~80 VM-exits
+		// into ~5-15, cutting the timing surface anti-cheats can measure.
 
-			std::size_t count = 1;
-			std::size_t bytes = first.size;
-			while (i + count < entries.size() && bytes < 0x7000)
+		struct pending { std::size_t idx; std::uint32_t off; std::uint32_t size; };
+		std::unordered_map<std::uint64_t, std::vector<pending>> page_groups;
+
+		for (std::size_t i = 0; i < entries.size(); ++i)
+		{
+			const shm::BatchEntry& e = entries[i];
+			if (!e.address || !e.size || e.size > 0x1000) continue;
+
+			if (e.size <= 0x1000 && ((e.address & 0xFFF) + e.size) <= 0x1000)
 			{
-				const shm::BatchEntry& next = entries[i + count];
-				if (!next.address || !next.size || next.size > 0x1000) break;
-				const shm::BatchEntry& prev = entries[i + count - 1];
-				if (next.address != prev.address + prev.size) break;
-				bytes += next.size;
-				++count;
+				const std::uint64_t page = e.address & ~0xFFFull;
+				page_groups[page].push_back({
+					i,
+					static_cast<std::uint32_t>(e.address & 0xFFF),
+					e.size
+				});
+			}
+			else
+			{
+				drv::BatchResult& r = out[i];
+				r.address = e.address;
+				r.data.resize(e.size);
+				r.ok = header(e.address, r.data.data(), e.size);
+			}
+		}
+
+		std::uint8_t page_buf[0x1000];
+		for (auto& [page_va, group] : page_groups)
+		{
+			std::uint32_t lo = 0x1000, hi = 0;
+			for (const auto& p : group)
+			{
+				if (p.off < lo) lo = p.off;
+				if (p.off + p.size > hi) hi = p.off + p.size;
 			}
 
-			std::vector<std::uint8_t> block(bytes);
-			if (header(first.address, block.data(), bytes))
+			const std::uint64_t read_va = page_va + lo;
+			const std::uint32_t read_len = hi - lo;
+
+			if (header(read_va, page_buf, read_len))
 			{
-				std::size_t cursor = 0;
-				for (std::size_t k = 0; k < count; ++k)
+				for (const auto& p : group)
 				{
-					const shm::BatchEntry& e = entries[i + k];
-					drv::BatchResult& r = out[i + k];
-					r.address = e.address;
-					r.data.assign(block.begin() + cursor, block.begin() + cursor + e.size);
+					drv::BatchResult& r = out[p.idx];
+					r.address = entries[p.idx].address;
+					r.data.assign(page_buf + (p.off - lo),
+					              page_buf + (p.off - lo) + p.size);
 					r.ok = true;
-					cursor += e.size;
 				}
 			}
-			i += count;
 		}
+
 		return true;
 	}
 
