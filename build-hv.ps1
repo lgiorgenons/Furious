@@ -17,7 +17,7 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $hv   = [IO.Path]::GetFullPath((Join-Path $here '..\hyper-reV'))
 $out  = Join-Path $here 'build\hv'
 
-if (-not (Test-Path (Join-Path $hv 'hyperv-attachment'))) {
+if (-not (Test-Path -LiteralPath (Join-Path $hv 'hyperv-attachment'))) {
     throw "hyper-reV not found at $hv. Clone it next to HVR first."
 }
 
@@ -27,7 +27,7 @@ function Find-Nasm {
         (Join-Path $env:ProgramFiles 'NASM\nasm.exe'),
         (Join-Path ${env:ProgramFiles(x86)} 'NASM\nasm.exe'),
         'C:\mingw64\bin\nasm.exe'
-    ) | Where-Object { $_ -and (Test-Path $_) } )
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } )
 
     if ($candidates.Count -eq 0) { throw 'NASM not found. Install it (winget install NASM.NASM).' }
     $env:NASM_PREFIX = (Split-Path -Parent $candidates[0]).TrimEnd('\') + '\'
@@ -36,13 +36,13 @@ function Find-Nasm {
 
 function Find-MSBuild {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    if (-not (Test-Path $vswhere)) { throw 'vswhere.exe missing. Install VS with Desktop development with C++.' }
+    if (-not (Test-Path -LiteralPath $vswhere)) { throw 'vswhere.exe missing. Install VS with Desktop development with C++.' }
 
     $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (-not $vs) { throw 'No Visual Studio C++ toolset found.' }
 
     $msbuild = Join-Path $vs 'MSBuild\Current\Bin\amd64\MSBuild.exe'
-    if (-not (Test-Path $msbuild)) { throw "MSBuild not found at $msbuild" }
+    if (-not (Test-Path -LiteralPath $msbuild)) { throw "MSBuild not found at $msbuild" }
     Write-Host "VS    : $vs"
     return $msbuild
 }
@@ -56,12 +56,12 @@ function Resolve-Arch {
 
 function Set-Arch([string]$which) {
     $path = Join-Path $hv 'hyperv-attachment\src\arch\current.hpp'
-    $text = Get-Content $path -Raw
+    $text = [IO.File]::ReadAllText($path)
     $text = $text -replace '(?m)^\s*//?\s*#define ARCH_INTEL', '//#define ARCH_INTEL'
     $text = $text -replace '(?m)^\s*//?\s*#define ARCH_AMD',   '//#define ARCH_AMD'
     if ($which -eq 'AMD') { $text = $text -replace '//#define ARCH_AMD', '#define ARCH_AMD' }
     else                   { $text = $text -replace '//#define ARCH_INTEL', '#define ARCH_INTEL' }
-    Set-Content $path -Value $text -NoNewline
+    [IO.File]::WriteAllText($path, $text)
     Write-Host "arch  : $which"
 }
 
@@ -70,10 +70,10 @@ function Set-Arch([string]$which) {
 # elaborated-type-specifier is redundant. Patch is one-way and idempotent.
 function Patch-Sources {
     $path = Join-Path $hv 'hyperv-attachment\src\arch\arch.hpp'
-    $text = Get-Content $path -Raw
+    $text = [IO.File]::ReadAllText($path)
     if ($text -match 'same_as<struct ::slat_violation>') {
         $text = $text -replace 'cstd::same_as<struct ::slat_violation>', 'cstd::same_as<::slat_violation>'
-        Set-Content $path -Value $text -NoNewline
+        [IO.File]::WriteAllText($path, $text)
         Write-Host 'patched arch.hpp (MSVC concept parse)'
     }
 }
@@ -97,7 +97,7 @@ Patch-Sources
 
 if (-not $SkipSubmodules) {
     Write-Host 'submodules...'
-    Push-Location $hv
+    Push-Location -LiteralPath $hv
     try {
         git submodule update --init --depth 1
         git -C vendor/visual-uefi submodule update --init --depth 1 edk2 openssl
@@ -118,10 +118,10 @@ Build $msbuild (Join-Path $hv 'uefi-boot\uefi-boot.vcxproj')
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 foreach ($f in 'uefi-boot.efi', 'hyperv-attachment.dll') {
     $src = Join-Path $hv "build\Release\$f"
-    if (-not (Test-Path $src)) { throw "missing build output: $src" }
-    Copy-Item $src $out -Force
+    if (-not (Test-Path -LiteralPath $src)) { throw "missing build output: $src" }
+    Copy-Item -LiteralPath $src -Destination $out -Force
 }
-Copy-Item (Join-Path $here 'load-hyper-reV.bat') $out -Force   # quoted, rollback-safe loader
+Copy-Item -LiteralPath (Join-Path $here 'load-hyper-reV.bat') -Destination $out -Force   # quoted, rollback-safe loader
 
 Write-Host ''
 Write-Host "artifacts: $out"
