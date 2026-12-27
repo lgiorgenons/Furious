@@ -1,0 +1,17 @@
+Oi Lucas,
+
+Para continuar a conversa no proximo terminal do Claude Code:
+
+1. Abre um novo terminal na mesma pasta:
+   cd "C:\Users\lucas\Downloads\HVR_[unknowncheats.me]_\HVR"
+   claude
+
+2. Manda essa mensagem pro Claude:
+   "Leia o REPORT.md e o MEMORY.md, estamos trabalhando no projeto HVR + hyper-reV. Continue de onde paramos."
+
+3. O Claude vai ler os arquivos e pegar o contexto.
+
+O REPORT.md tem TUDO que fizemos e os proximos passos.
+Ele esta em: C:\Users\lucas\Downloads\HVR_[unknowncheats.me]_\HVR\REPORT.md
+
+Tambem vou salvar memorias na pasta do Claude pra ele lembrar automaticamente.
