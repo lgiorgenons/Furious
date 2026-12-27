@@ -176,9 +176,17 @@ int main() {
     const wchar_t* kProcessName = L"ROB RUN.exe";
 
     consoleRed();
+    std::cout << "[S] discovering hypercall key..." << std::endl;
+    while (!hc::discover_key()) {
+        std::cout << "\r[S] hypervisor silent (hyper-reV not loaded?). retrying...      " << std::flush;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+    }
+    logger.log("hypercall key acquired");
+    std::cout << "\r[S] key acquired.                               " << std::endl;
+
     std::cout << "[S] waiting for hyper-reV..." << std::endl;
     while (!hv::test()) {
-        std::cout << "\r[S] hypervisor silent (hyper-reV not loaded?). retrying...      " << std::flush;
+        std::cout << "\r[S] hypercall test failing. retrying...      " << std::flush;
         std::this_thread::sleep_for(std::chrono::milliseconds(1000));
     }
     consoleGreen();

@@ -5,10 +5,16 @@
 #pragma once
 #include <cstdint>
 #include <cstddef>
+#include <intrin.h>
 
 namespace hc
 {
-	inline constexpr std::uint64_t allowed_key = 0x8A3B55C7927;
+	// discovery CPUID leaf — called once at init to retrieve the boot key
+	inline constexpr std::uint32_t discovery_leaf    = 0x4F4E5855;
+	inline constexpr std::uint32_t discovery_subleaf = 0xDE7EC7;
+
+	// dynamic key retrieved from hypervisor at runtime
+	inline std::uint64_t allowed_key = 0;
 
 	enum class type : std::uint64_t
 	{
@@ -65,6 +71,20 @@ namespace hc
 			p.args[4] = a4;
 			return send_hypercall(&p);
 		}
+	}
+
+	// must be called once before any hypercall — retrieves the per-boot key
+	inline bool discover_key() noexcept
+	{
+		int regs[4] = {};
+		__cpuidex(regs, static_cast<int>(discovery_leaf), static_cast<int>(discovery_subleaf));
+		// EBX must contain "HVRC" magic
+		if (static_cast<std::uint32_t>(regs[1]) != 0x48565243)
+			return false;
+		const std::uint64_t lo = static_cast<std::uint64_t>(static_cast<std::uint32_t>(regs[0]));
+		const std::uint64_t hi = static_cast<std::uint64_t>(static_cast<std::uint32_t>(regs[3]));
+		allowed_key = (hi << 32) | lo;
+		return allowed_key != 0;
 	}
 
 	// 0x1337 when the hypervisor answers, anything else when it is absent.
