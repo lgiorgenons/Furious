@@ -647,7 +647,7 @@ public:
 
         uint64_t bm = m_mem->read<uint64_t>(gm + offsets::Chain::GameModel_BattleModel, 0);
         if (!is_ptr(bm)) return soft_lost(was_ready);
-        if (!class_ok(0, bm, "BattleModel")) {
+        if (!class_ok(0, bm, "zdd")) {
             m_err = "battle model pointer is stale/wrong class";
             return hard_lost(was_ready);
         }
@@ -677,7 +677,7 @@ public:
 
         uint64_t be = m_mem->read<uint64_t>(bm + c_be(), 0);
         uint64_t pem = 0, local = 0;
-        if (is_ptr(be) && class_ok(1, be, "BattleEntitiesModel")) {
+        if (is_ptr(be) && class_ok(1, be, "zxl")) {
             m_res.battle_entities = be;
             pem = m_mem->read<uint64_t>(be + c_player(), 0);
             if (is_ptr(pem)) {
@@ -685,7 +685,6 @@ public:
                 if (!is_ptr(local))
                     local = m_mem->read<uint64_t>(pem + offsets::Chain::PlayerEntity_ClientModel, 0);
                 if (!is_ptr(local)) {
-
                     uint8_t hdr[0x100]{};
                     if (m_mem->readBuf(pem, hdr, sizeof(hdr))) {
                         for (size_t off = 0x10; off + 8 <= sizeof(hdr); off += 8) {
@@ -715,7 +714,7 @@ public:
         if (!is_ptr(we) && is_ptr(be))
             we = m_mem->read<uint64_t>(be + offsets::Chain::BattleEntities_WorldEntities, 0);
         if (!is_ptr(we)) return soft_lost(was_ready);
-        if (!class_ok(2, we, "WorldEntitiesModel")) {
+        if (!class_ok(2, we, "eqj")) {
             m_err = "world entities pointer is stale/wrong class";
             return hard_lost(was_ready);
         }
@@ -4811,23 +4810,26 @@ private:
                     if (n && std::string(sbuf, n) == want_ns) return hits[i];
                 }
                 return hits[0];
-            };
+                };
 
-            m_klass.game            = pick("Game", "Game");
-            m_klass.game_model      = pick("GameModel", "Game");
-            m_klass.battle_model    = pick("BattleModel", "Game.Battle");
-            m_klass.world_entities  = pick("WorldEntitiesModel", "Models.Models.WorldEntities");
-            m_klass.battle_camera   = pick("BattleCameraModel", "Game.Battle.Entities.Player.Camera");
-            m_klass.battle_entities = pick("BattleEntitiesModel", "Game.Battle");
-            m_klass.battle_entities_updater = pick("BattleEntitiesUpdater", "Game.Battle");
-            m_klass.player_entity   = pick("PlayerEntityModel", "Game.Battle.EntityModel.Player");
-            m_klass.battle_char     = pick("BattleCharacterModel", "Models.Models.BattleCharacter");
-            m_klass.cin_core        = pick("CinemachineCore", "Cinemachine");
-            m_klass.cin_brain       = pick("CinemachineBrain", "Cinemachine");
-            m_klass.unity_entry     = pick("UnityEntry", "Start");
+            m_klass.game = pick("ago", "");
+            if (!m_klass.game)
+                m_klass.game = m_mem->read<uint64_t>(ga + offsets::TiSlot::Game, 0);
+            m_klass.game_model = pick("agk", "");
+            m_klass.battle_model = pick("zdd", "");
+            m_klass.world_entities = pick("WorldEntitiesModel", "Models.Models.WorldEntities");
+            m_klass.battle_camera = pick("kjt", "");
+            m_klass.battle_entities = pick("zxl", "");
+            m_klass.battle_entities_updater = pick("zxq", "");
+            m_klass.player_entity = pick("PlayerEntityModel", "Game.Battle.EntityModel.Player");
+            m_klass.battle_char = pick("BattleCharacterModel", "Models.Models.BattleCharacter");
+            m_klass.cin_core = pick("CinemachineCore", "Cinemachine");
+            m_klass.cin_brain = pick("CinemachineBrain", "Cinemachine");
+            m_klass.unity_entry = pick("UnityEntry", "Start");
 
             for (size_t i = 0; i < names.size(); i++)
-                if (names[i] == "Game") m_game_class_hits.push_back(cands[i]);
+                if (names[i] == "ago") m_game_class_hits.push_back(cands[i]);
+            if (is_ptr(m_klass.game)) m_game_class_hits.push_back(m_klass.game);
 
             if (!m_klass.game && !m_klass.unity_entry) {
                 std::string miss;
@@ -4835,8 +4837,8 @@ private:
                     if (k) return;
                     if (!miss.empty()) miss += ",";
                     miss += n;
-                };
-                need(m_klass.game,        "Game");
+                    };
+                need(m_klass.game, "Game(ago)");
                 need(m_klass.unity_entry, "UnityEntry");
                 m_err = "required classes not found [" + m_class_diag + " missing:" + miss + "]";
                 return false;
@@ -4844,7 +4846,6 @@ private:
         }
         return true;
     }
-
     bool page_live(uint64_t addr) const {
         static thread_local std::vector<uint8_t> page(0x1000);
         return m_mem->readBuf(addr & ~0xfffULL, page.data(), page.size());
@@ -5098,16 +5099,16 @@ private:
     bool validate_game_chain(uint64_t g) const {
         if (!is_ptr(g)) return false;
         const uint64_t gm = m_mem->read<uint64_t>(g + offsets::Chain::Game_GameModel, 0);
-        if (!is_ptr(gm)) return false;
+        if (!is_ptr(gm) || !obj_is_class(gm, "agk")) return false;
         const uint64_t bm = m_mem->read<uint64_t>(gm + offsets::Chain::GameModel_BattleModel, 0);
-        if (!is_ptr(bm) || !obj_is_class(bm, "BattleModel")) return false;
+        if (!is_ptr(bm) || !obj_is_class(bm, "zdd")) return false;
         const uint64_t be = m_mem->read<uint64_t>(bm + c_be(), 0);
-        if (!is_ptr(be) || !obj_is_class(be, "BattleEntitiesModel")) return false;
+        if (!is_ptr(be) || !obj_is_class(be, "zxl")) return false;
 
         const uint64_t we1 = m_mem->read<uint64_t>(be + offsets::Chain::BattleEntities_WorldEntities, 0);
         const uint64_t we2 = m_mem->read<uint64_t>(bm + c_world(), 0);
-        const uint64_t we = is_ptr(we1) ? we1 : we2;
-        return is_ptr(we) && obj_is_class(we, "WorldEntitiesModel");
+        const uint64_t we = is_ptr(we2) ? we2 : we1;
+        return is_ptr(we) && obj_is_class(we, "eqj");
     }
 
     uint64_t find_game_via_statics() {
@@ -5195,7 +5196,7 @@ private:
         std::vector<uint64_t> bm = read_field(gm1, offsets::Chain::GameModel_BattleModel);
         std::vector<size_t> i2;
         for (size_t i = 0; i < bm.size(); i++)
-            if (bm[i] && obj_is_class(bm[i], "BattleModel")) i2.push_back(i);
+            if (bm[i] && obj_is_class(bm[i], "zdd")) i2.push_back(i);
         if (i2.empty()) return 0;
 
         std::vector<uint64_t> bm2, obj2;
@@ -5205,7 +5206,7 @@ private:
         std::vector<uint64_t> be = read_field(bm2, c_be());
         std::vector<size_t> i3;
         for (size_t i = 0; i < be.size(); i++)
-            if (be[i] && obj_is_class(be[i], "BattleEntitiesModel")) i3.push_back(i);
+            if (be[i] && obj_is_class(be[i], "zxl")) i3.push_back(i);
         if (i3.empty()) return 0;
 
         std::vector<uint64_t> be3, bm3, obj3;
@@ -5217,11 +5218,11 @@ private:
         std::vector<uint64_t> we_be = read_field(be3, offsets::Chain::BattleEntities_WorldEntities);
         std::vector<uint64_t> we_bm = read_field(bm3, c_world());
         for (size_t i = 0; i < obj3.size(); i++) {
-            uint64_t we = we_be[i] ? we_be[i] : we_bm[i];
-            if (!we || !obj_is_class(we, "WorldEntitiesModel")) continue;
+            uint64_t we = we_bm[i] ? we_bm[i] : we_be[i];
+            if (!we || !obj_is_class(we, "eqj")) continue;
             // Field reads past the end of an unrelated object can still land on
             // a live GameModel chain, so the owner itself must be Game.Game.
-            if (!obj_is_class(obj3[i], "Game")) continue;
+            if (!obj_is_class(obj3[i], "ago")) continue;
             return confirm(obj3[i]);
         }
         return 0;
@@ -5500,13 +5501,11 @@ private:
     }
 
     bool read_camera(uint64_t cam) {
-        uint8_t f[0x60]{};
-        if (!m_mem->readBuf(cam + offsets::Camera::FloatsFromBase, f, sizeof(f))) return false;
         Vec3 pos{}, fwd{}, right{}, up{};
-        std::memcpy(&pos,   f + 0x00, 12);
-        std::memcpy(&fwd,   f + 0x2c, 12);
-        std::memcpy(&right, f + 0x38, 12);
-        std::memcpy(&up,    f + 0x44, 12);
+        if (!m_mem->readBuf(cam + offsets::Camera::Position, &pos, 12)) return false;
+        if (!m_mem->readBuf(cam + offsets::Camera::Forward, &fwd, 12)) return false;
+        if (!m_mem->readBuf(cam + offsets::Camera::Right, &right, 12)) return false;
+        if (!m_mem->readBuf(cam + offsets::Camera::Up, &up, 12)) return false;
         if (!sane_pos(pos) || !sane_pos(fwd) || !sane_pos(right) || !sane_pos(up))
             return false;
 
