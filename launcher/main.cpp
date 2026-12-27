@@ -450,7 +450,10 @@ namespace
 	{
 		SysState s{};
 
-		// hyper-reV CPUID channel
+		// discover dynamic key if we haven't yet
+		if (hc::allowed_key == 0)
+			hc::discover_key();
+
 		const std::uint64_t r = hc_call(hc::type::test);
 		if (r == 0x1337)
 		{
